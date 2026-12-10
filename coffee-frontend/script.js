@@ -1,4 +1,4 @@
-const API_BASE = "http://192.168.243.1:3000/api";
+const API_BASE = "/http://localhost:3000/api";
 
 const resources = {
   categories: {
@@ -100,7 +100,8 @@ const state = {
   currentResource: null,
   editingId: null,
   itemRowCounter: 0,
-  lastReceipt: null
+  lastReceipt: null,
+  currentUser: null
 };
 
 const $ = (id) => document.getElementById(id);
@@ -224,19 +225,61 @@ async function loadDashboard() {
   }
 }
 
+const statMeta = {
+  categories: { icon: "🏷️", color: "amber" },
+  products: { icon: "🍰", color: "rose" },
+  customers: { icon: "👥", color: "blue" },
+  employees: { icon: "🧑‍💼", color: "violet" },
+  inventory: { icon: "📦", color: "emerald" },
+  tables: { icon: "🪑", color: "teal" },
+  orders: { icon: "🧾", color: "orange" },
+  payments: { icon: "💳", color: "green" },
+  orderDetails: { icon: "📋", color: "indigo" }
+};
+
+function getScopedOrders() {
+  const orders = state.data.orders || [];
+  if (!state.currentUser) return orders;
+  return orders.filter(o => String(o.employee_id) === String(state.currentUser.employee_id));
+}
+
+function getScopedData(key) {
+  const rows = state.data[key] || [];
+  if (!state.currentUser) return rows;
+  if (key === "orders") return getScopedOrders();
+  if (key === "employees") return rows.filter(e => String(e.employee_id) === String(state.currentUser.employee_id));
+  if (key === "payments" || key === "orderDetails") {
+    const myOrderIds = new Set(getScopedOrders().map(o => String(o.order_id)));
+    return rows.filter(r => myOrderIds.has(String(r.order_id)));
+  }
+  return rows;
+}
+
 function renderStats() {
   const grid = $("statsGrid");
   grid.innerHTML = "";
   Object.entries(resources).forEach(([key, conf]) => {
+    const meta = statMeta[key] || { icon: "☕", color: "amber" };
     const card = document.createElement("div");
-    card.className = "stat-card";
-    card.innerHTML = `<p>${escapeHtml(conf.title)}</p><strong>${(state.data[key] || []).length}</strong>`;
+    card.className = `stat-card stat-${meta.color}`;
+    card.title = `Open ${conf.title}`;
+    card.innerHTML = `
+      <div class="stat-top">
+        <p>${escapeHtml(conf.title)}</p>
+        <span class="stat-ico">${meta.icon}</span>
+      </div>
+      <strong>${getScopedData(key).length}</strong>`;
+    card.addEventListener("click", async () => {
+      const navBtn = document.querySelector(`.nav-item[data-resource="${key}"]`);
+      if (navBtn) setActiveNav(navBtn);
+      await openResource(key);
+    });
     grid.appendChild(card);
   });
 }
 
 function getPaymentByOrderId(orderId) {
-  return (state.data.payments || []).find(p => String(p.order_id) === String(orderId));
+  return getScopedData("payments").find(p => String(p.order_id) === String(orderId));
 }
 
 function paymentStatusForOrder(orderId) {
@@ -244,9 +287,9 @@ function paymentStatusForOrder(orderId) {
 }
 
 function renderReports() {
-  const payments = state.data.payments || [];
-  const orders = state.data.orders || [];
-  const details = state.data.orderDetails || [];
+  const payments = getScopedData("payments");
+  const orders = getScopedData("orders");
+  const details = getScopedData("orderDetails");
   const products = state.data.products || [];
   const inventory = state.data.inventory || [];
   const today = todayKey();
@@ -322,7 +365,7 @@ function getColumns(conf, rows) {
 }
 
 function buildPaymentFlowRows() {
-  const orders = state.data.orders || [];
+  const orders = getScopedOrders();
   const tables = state.data.tables || [];
   return [...orders].sort((a, b) => Number(b.order_id || 0) - Number(a.order_id || 0)).map(order => {
     const payment = getPaymentByOrderId(order.order_id);
@@ -345,7 +388,7 @@ function renderTable() {
   const key = state.currentResource;
   if (!key) return;
   const conf = resources[key];
-  const rows = key === "payments" ? buildPaymentFlowRows() : (state.data[key] || []);
+  const rows = key === "payments" ? buildPaymentFlowRows() : getScopedData(key);
   const search = searchInput.value.trim().toLowerCase();
   const filtered = search ? rows.filter(r => Object.values(r).join(" ").toLowerCase().includes(search)) : rows;
   let columns = key === "payments"
@@ -420,7 +463,15 @@ async function buildField(field, value) {
       });
     }
     if (field.source) {
-      const list = await loadResourceData(field.source, false);
+      let list = await loadResourceData(field.source, false);
+      if (state.currentUser) {
+        if (field.name === "employee_id") {
+          list = list.filter(item => String(item.employee_id) === String(state.currentUser.employee_id));
+        } else if (field.name === "order_id") {
+          const myOrderIds = new Set(getScopedOrders().map(o => String(o.order_id)));
+          list = list.filter(item => myOrderIds.has(String(item.order_id)));
+        }
+      }
       list.forEach(item => {
         const o = document.createElement("option");
         o.value = item[field.value];
@@ -436,7 +487,11 @@ async function buildField(field, value) {
   input.name = field.name;
   input.id = `field_${field.name}`;
   if (field.required) input.required = true;
-  input.value = value ?? field.defaultValue ?? "";
+  if (state.currentUser && field.name === "employee_id" && !value) {
+    input.value = state.currentUser.employee_id;
+  } else {
+    input.value = value ?? field.defaultValue ?? "";
+  }
   label.appendChild(input);
   modalFields.appendChild(label);
 }
@@ -526,7 +581,7 @@ async function deleteRow(key, id) {
 function exportCSV() {
   const key = state.currentResource;
   if (!key) return;
-  const rows = key === "payments" ? buildPaymentFlowRows() : (state.data[key] || []);
+  const rows = key === "payments" ? buildPaymentFlowRows() : getScopedData(key);
   if (!rows.length) return showToast("No data to export", "error");
   const columns = Object.keys(rows[0]);
   const csv = [columns.join(","), ...rows.map(row => columns.map(col => JSON.stringify(row[col] ?? "")).join(","))].join("\n");
@@ -567,7 +622,13 @@ function getOpenTablesForOrder() {
 
 async function fillQuickOrderLists() {
   fillSelect("qoCustomer", state.data.customers || [], "customer_id", "name", "No customer / Walk-in or add new below");
-  fillSelect("qoEmployee", state.data.employees || [], "employee_id", "name", "Choose employee");
+  const empSelect = $("qoEmployee");
+  if (state.currentUser && empSelect) {
+    empSelect.innerHTML = `<option value="${escapeHtml(state.currentUser.employee_id)}">${escapeHtml(state.currentUser.name)}</option>`;
+    empSelect.value = String(state.currentUser.employee_id);
+  } else {
+    fillSelect("qoEmployee", state.data.employees || [], "employee_id", "name", "Choose employee");
+  }
   fillSelect("qoTable", getOpenTablesForOrder(), "table_id", "table_number", "No table / Takeaway", "Table ");
   updateQuickOrderCustomer();
 }
@@ -596,11 +657,11 @@ function addItemRow(selected = "") {
   const tr = document.createElement("tr");
   tr.className = "order-item-row";
   tr.innerHTML = `
-    <td><select class="item-product" required>${buildProductOptions(selected)}</select></td>
-    <td><span class="stock-pill item-stock">-</span></td>
-    <td><input class="item-qty" type="number" min="1" value="1" required></td>
-    <td><input class="item-price" type="number" step="0.01" readonly></td>
-    <td><input class="item-subtotal" type="number" step="0.01" readonly></td>
+    <td data-label="Product"><select class="item-product" required>${buildProductOptions(selected)}</select></td>
+    <td data-label="Stock"><span class="stock-pill item-stock">-</span></td>
+    <td data-label="Qty"><input class="item-qty" type="number" min="1" value="1" required></td>
+    <td data-label="Unit Price"><input class="item-price" type="number" step="0.01" readonly></td>
+    <td data-label="Subtotal"><input class="item-subtotal" type="number" step="0.01" readonly></td>
     <td><button type="button" class="small-btn delete remove-item">Remove</button></td>`;
   body.appendChild(tr);
   tr.querySelector(".item-product").addEventListener("change", () => updateItemRow(tr));
@@ -724,7 +785,7 @@ async function setTableStatusByOrder(orderId, status) {
 }
 
 async function markOrderPaid(orderId) {
-  const order = (state.data.orders || []).find(o => String(o.order_id) === String(orderId));
+  const order = getScopedOrders().find(o => String(o.order_id) === String(orderId));
   if (!order) return showToast("Order not found", "error");
   if (getPaymentByOrderId(orderId)) return showToast("This order is already paid", "error");
   const typeInput = prompt("Payment type? Cash, ABA, or Credit Card", "Cash");
@@ -779,13 +840,15 @@ async function submitQuickOrder(event) {
     if (!order_id) throw new Error("Order saved but order_id was not found. Make POST /api/orders return order_id.");
 
     for (const item of items) {
-      await api("order-details", { method: "POST", body: JSON.stringify({
-        order_id: Number(order_id),
-        product_id: item.product_id,
-        quantity: item.quantity,
-        price: item.price,
-        subtotal: item.subtotal
-      }) });
+      await api("order-details", {
+        method: "POST", body: JSON.stringify({
+          order_id: Number(order_id),
+          product_id: item.product_id,
+          quantity: item.quantity,
+          price: item.price,
+          subtotal: item.subtotal
+        })
+      });
     }
 
     if (payment_status === "Paid") {
@@ -915,12 +978,130 @@ function resetQuickOrderForm() {
   updateQuickOrderCustomer();
 }
 
+function setSidebarOpen(open) {
+  $("sidebar")?.classList.toggle("open", open);
+  $("sidebarBackdrop")?.classList.toggle("show", open);
+}
+
+function updateThemeButton(isLight) {
+  const btn = $("themeBtn");
+  if (btn) btn.textContent = isLight ? "🌙 Dark" : "☀️ Light";
+}
+
+function initTheme() {
+  const isLight = localStorage.getItem("coffee_pos_theme") === "light";
+  document.body.classList.toggle("light", isLight);
+  updateThemeButton(isLight);
+}
+
+function updateAuthUI() {
+  const user = state.currentUser;
+  const overlay = $("loginOverlay");
+  if (user) {
+    overlay?.classList.add("hidden");
+    if ($("loggedInName")) $("loggedInName").textContent = user.name;
+    if ($("loggedInRole")) $("loggedInRole").textContent = user.position || `ID #${user.employee_id}`;
+    if ($("topbarUserPill")) $("topbarUserPill").textContent = `👤 ${user.name}`;
+  } else {
+    overlay?.classList.remove("hidden");
+    if ($("loggedInName")) $("loggedInName").textContent = "Not signed in";
+    if ($("loggedInRole")) $("loggedInRole").textContent = "Employee";
+    if ($("topbarUserPill")) $("topbarUserPill").textContent = "";
+  }
+}
+
+async function populateLoginEmployees() {
+  const select = $("loginEmployeeSelect");
+  if (!select) return;
+  try {
+    const employees = await loadResourceData("employees", true);
+    if (!employees.length) {
+      select.innerHTML = `<option value="">No employees found</option>`;
+      return;
+    }
+    select.innerHTML = `<option value="">Choose your name</option>` + employees.map(e =>
+      `<option value="${escapeHtml(e.employee_id)}">${escapeHtml(e.name)}${e.position ? ` (${escapeHtml(e.position)})` : ""}</option>`
+    ).join("");
+  } catch (err) {
+    select.innerHTML = `<option value="">Could not load employees</option>`;
+  }
+}
+
+async function handleLogin(event) {
+  event.preventDefault();
+  const errEl = $("loginError");
+  errEl.classList.add("hidden");
+  const empId = $("loginEmployeeSelect").value;
+  const pin = $("loginPin").value.trim();
+  const employees = state.data.employees || [];
+  const emp = employees.find(e => String(e.employee_id) === String(empId));
+  if (!emp) {
+    errEl.textContent = "Please select an employee.";
+    errEl.classList.remove("hidden");
+    return;
+  }
+  const phone = String(emp.phone || "").trim();
+  const valid = phone ? (pin === phone || pin === String(emp.employee_id)) : (pin === String(emp.employee_id));
+  if (!valid) {
+    errEl.textContent = phone ? "Incorrect phone number or employee ID." : "Incorrect employee ID.";
+    errEl.classList.remove("hidden");
+    return;
+  }
+  state.currentUser = emp;
+  localStorage.setItem("coffee_pos_employee", String(emp.employee_id));
+  $("loginPin").value = "";
+  updateAuthUI();
+  const dashNav = document.querySelector('.nav-item[data-page="dashboard"]');
+  if (dashNav) setActiveNav(dashNav);
+  await showDashboard();
+  showToast(`Welcome, ${emp.name}!`);
+}
+
+function logout() {
+  state.currentUser = null;
+  localStorage.removeItem("coffee_pos_employee");
+  updateAuthUI();
+  populateLoginEmployees();
+  showToast("Signed out");
+}
+
+async function initApp() {
+  initTheme();
+  bindEvents();
+  await populateLoginEmployees();
+  const savedId = localStorage.getItem("coffee_pos_employee");
+  if (savedId) {
+    const emp = (state.data.employees || []).find(e => String(e.employee_id) === String(savedId));
+    if (emp) {
+      state.currentUser = emp;
+      updateAuthUI();
+      await showDashboard();
+      return;
+    }
+    localStorage.removeItem("coffee_pos_employee");
+  }
+  updateAuthUI();
+}
+
 function bindEvents() {
+  $("loginForm")?.addEventListener("submit", handleLogin);
+  $("logoutBtn")?.addEventListener("click", logout);
   document.querySelectorAll(".nav-item").forEach(btn => btn.addEventListener("click", async () => {
     setActiveNav(btn);
+    setSidebarOpen(false);
     if (btn.dataset.page === "dashboard") await showDashboard();
     if (btn.dataset.resource) await openResource(btn.dataset.resource);
   }));
+  $("mobileMenuBtn")?.addEventListener("click", () => setSidebarOpen(true));
+  $("closeSidebarBtn")?.addEventListener("click", () => setSidebarOpen(false));
+  $("sidebarBackdrop")?.addEventListener("click", () => setSidebarOpen(false));
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") {
+      setSidebarOpen(false);
+      if (dataModal.classList.contains("show")) closeModal();
+      if (receiptModal.classList.contains("show")) closeReceipt();
+    }
+  });
   $("addBtn").addEventListener("click", () => openModal(state.currentResource));
   $("refreshBtn").addEventListener("click", async () => { showLoader(true); try { await loadAllData(); renderTable(); showToast("Refreshed"); } finally { showLoader(false); } });
   $("exportBtn").addEventListener("click", exportCSV);
@@ -934,7 +1115,11 @@ function bindEvents() {
   $("qoCustomer").addEventListener("change", updateQuickOrderCustomer);
   $("addItemBtn").addEventListener("click", () => addItemRow());
   $("clearOrderBtn").addEventListener("click", resetQuickOrderForm);
-  $("themeBtn").addEventListener("click", () => document.body.classList.toggle("light"));
+  $("themeBtn").addEventListener("click", () => {
+    const isLight = document.body.classList.toggle("light");
+    localStorage.setItem("coffee_pos_theme", isLight ? "light" : "dark");
+    updateThemeButton(isLight);
+  });
   $("closeReceiptBtn").addEventListener("click", closeReceipt);
   $("closeReceiptFooterBtn").addEventListener("click", closeReceipt);
   $("printReceiptBtn").addEventListener("click", printReceiptOutside);
@@ -946,5 +1131,4 @@ window.deleteRow = deleteRow;
 window.markOrderPaid = markOrderPaid;
 window.showReceiptForOrder = showReceiptForOrder;
 
-bindEvents();
-showDashboard();
+initApp();

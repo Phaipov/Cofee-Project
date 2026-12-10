@@ -4,200 +4,271 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Coffee Shop POS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div id="loader" class="loader hidden"><div class="spinner"></div><span>Loading...</span></div>
+  <div id="loader" class="loader hidden">
+    <div class="loader-card">
+      <div class="spinner"></div>
+      <span>Loading...</span>
+    </div>
+  </div>
   <div id="toastBox" class="toast-box"></div>
+  <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
 
-  <aside class="sidebar">
-    <div class="brand">
-      <div class="brand-icon">☕</div>
-      <div>
-        <h1>COFFEE SHOP</h1>
-        <p>GROUP2 DATABASE</p>
+  <div id="loginOverlay" class="login-overlay">
+    <div class="login-card">
+      <div class="login-head">
+        <div class="brand-icon login-ico">☕</div>
+        <div>
+          <p class="eyebrow">Coffee Shop POS</p>
+          <h3>Employee Login</h3>
+        </div>
+      </div>
+      <p class="login-sub">Sign in to view and manage your own orders, payments, and sales.</p>
+      <form id="loginForm" class="login-form">
+        <label>
+          <span>Select Employee <span class="required">*</span></span>
+          <select id="loginEmployeeSelect" required>
+            <option value="">Loading employees...</option>
+          </select>
+        </label>
+        <label>
+          <span>Phone or Employee ID <span class="required">*</span></span>
+          <input id="loginPin" type="password" placeholder="Enter phone number or employee ID" required />
+        </label>
+        <p id="loginError" class="login-error hidden"></p>
+        <button type="submit" class="primary-btn login-submit" id="loginSubmitBtn">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-top">
+      <div class="brand">
+        <div class="brand-icon">☕</div>
+        <div class="brand-text">
+          <h1>COFFEE SHOP</h1>
+          <p>GROUP2 DATABASE</p>
+        </div>
+        <button class="close-btn sidebar-close" id="closeSidebarBtn" type="button" aria-label="Close menu">×</button>
       </div>
     </div>
 
-    <button class="nav-item active" data-page="dashboard">🏠 Dashboard</button>
-    <button class="nav-item" data-resource="categories">🏷️ Categories</button>
-    <button class="nav-item" data-resource="products">🍰 Products</button>
-    <button class="nav-item" data-resource="customers">👥 Customers</button>
-    <button class="nav-item" data-resource="employees">🧑‍💼 Employees</button>
-    <button class="nav-item" data-resource="inventory">📦 Inventory</button>
-    <button class="nav-item" data-resource="tables">🪑 Tables</button>
-    <button class="nav-item" data-resource="orders">🧾 Orders</button>
-    <button class="nav-item" data-resource="payments">💳 Payments</button>
-    <button class="nav-item" data-resource="orderDetails">📋 Order Details</button>
-  
+    <nav class="sidebar-nav" aria-label="Main navigation">
+      <div class="nav-group-label">Overview</div>
+      <button class="nav-item active" data-page="dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></button>
+
+      <div class="nav-group-label">Menu &amp; Stock</div>
+      <button class="nav-item" data-resource="categories"><span class="nav-ico">🏷️</span><span>Categories</span></button>
+      <button class="nav-item" data-resource="products"><span class="nav-ico">🍰</span><span>Products</span></button>
+      <button class="nav-item" data-resource="inventory"><span class="nav-ico">📦</span><span>Inventory</span></button>
+
+      <div class="nav-group-label">Operations</div>
+      <button class="nav-item" data-resource="tables"><span class="nav-ico">🪑</span><span>Tables</span></button>
+      <button class="nav-item" data-resource="orders"><span class="nav-ico">🧾</span><span>Orders</span></button>
+      <button class="nav-item" data-resource="payments"><span class="nav-ico">💳</span><span>Payments</span></button>
+      <button class="nav-item" data-resource="orderDetails"><span class="nav-ico">📋</span><span>Order Details</span></button>
+
+      <div class="nav-group-label">People</div>
+      <button class="nav-item" data-resource="customers"><span class="nav-ico">👥</span><span>Customers</span></button>
+      <button class="nav-item" data-resource="employees"><span class="nav-ico">🧑‍💼</span><span>Employees</span></button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-card" id="sidebarUserCard">
+        <div class="user-avatar">👤</div>
+        <div class="user-meta">
+          <strong id="loggedInName">Not signed in</strong>
+          <span id="loggedInRole">Employee</span>
+        </div>
+        <button class="logout-btn" id="logoutBtn" type="button" title="Logout">Logout</button>
+      </div>
+    </div>
   </aside>
 
-  <main class="main">
+  <div class="app-shell">
     <header class="topbar">
-      <div>
-        <p class="eyebrow">Coffee Shop Management</p>
-        <h2 id="pageTitle">Dashboard</h2>
+      <div class="topbar-left">
+        <button class="menu-btn" id="mobileMenuBtn" type="button" aria-label="Open menu">
+          <span></span><span></span><span></span>
+        </button>
+        <div>
+          <p class="eyebrow">Coffee Shop Management</p>
+          <h2 id="pageTitle">Dashboard</h2>
+        </div>
       </div>
       <div class="top-actions">
+        <span class="user-pill" id="topbarUserPill"></span>
         <button class="ghost-btn" id="themeBtn" type="button">🌗 Theme</button>
       </div>
     </header>
 
-    <section id="dashboardPage" class="page active-page">
-      <div class="stats-grid" id="statsGrid"></div>
+    <main class="main">
+      <section id="dashboardPage" class="page active-page">
+        <div class="stats-grid" id="statsGrid"></div>
 
-      <div class="dashboard-grid">
-        <section class="panel pos-panel">
-          <div class="panel-header">
-            <div>
-              <p class="eyebrow">POS / Multiple Products</p>
-              <h3>Create New Order</h3>
-            </div>
-            <button class="ghost-btn" id="reloadDashboardBtn" type="button">Refresh Lists</button>
-          </div>
-
-          <p class="form-note">
-            Customer is optional. Table dropdown shows only free tables. If an order is pending, that table is hidden until you click <b>Mark Paid</b>.
-          </p>
-
-          <form id="quickOrderForm">
-            <div class="form-grid clean-grid">
-              <label>
-                Existing Customer <span class="hint">optional</span>
-                <select id="qoCustomer"></select>
-              </label>
-              <label>
-                Customer Address
-                <input id="qoAddress" type="text" placeholder="Auto from selected customer" readonly />
-              </label>
-              <label>
-                New Customer Name <span class="hint">optional</span>
-                <input id="qoNewCustomerName" type="text" placeholder="Example: Sok Dara" />
-              </label>
-              <label>
-                New Customer Phone
-                <input id="qoNewCustomerPhone" type="text" placeholder="Optional" />
-              </label>
-              <label>
-                New Customer Email
-                <input id="qoNewCustomerEmail" type="email" placeholder="Optional" />
-              </label>
-              <label>
-                New Customer Address
-                <input id="qoNewCustomerAddress" type="text" placeholder="Optional" />
-              </label>
-              <label>
-                Employee Name <span class="required">*</span>
-                <select id="qoEmployee" required></select>
-              </label>
-              <label>
-                Existing Table <span class="hint">free only</span>
-                <select id="qoTable"></select>
-              </label>
-              <label>
-                Payment Status <span class="required">*</span>
-                <select id="qoPaymentStatus" required>
-                  <option value="Pending" selected>Pending / Not paid yet</option>
-                  <option value="Paid">Paid / Complete now</option>
-                </select>
-              </label>
-              <label>
-                Payment Type <span class="required">*</span>
-                <select id="qoPaymentType" required>
-                  <option value="Cash">Cash</option>
-                  <option value="ABA">ABA</option>
-                  <option value="Credit Card">Credit Card</option>
-                </select>
-              </label>
+        <div class="dashboard-grid">
+          <section class="panel pos-panel">
+            <div class="panel-header">
+              <div>
+                <h3>Create New Order</h3>
+              </div>
+              <button class="ghost-btn" id="reloadDashboardBtn" type="button">↻ Refresh Lists</button>
             </div>
 
-            <div class="items-card">
-              <div class="items-head">
-                <div>
-                  <p class="eyebrow">Order Items</p>
-                  <h4>Add many products</h4>
+            <form id="quickOrderForm">
+              <div class="pos-section">
+                <div class="form-grid clean-grid">
+                  <label>
+                    <span>Existing Customer</span>
+                    <select id="qoCustomer"></select>
+                  </label>
+                  <label>
+                    <span>Customer Address</span>
+                    <input id="qoAddress" type="text" placeholder="Customer address" readonly />
+                  </label>
+                  <label>
+                    <span>Employee Name <span class="required">*</span></span>
+                    <select id="qoEmployee" required></select>
+                  </label>
+                  <label>
+                    <span>Existing Table</span>
+                    <select id="qoTable"></select>
+                  </label>
+                  <label>
+                    <span>Payment Status <span class="required">*</span></span>
+                    <select id="qoPaymentStatus" required>
+                      <option value="Pending" selected>Pending / Not paid yet</option>
+                      <option value="Paid">Paid / Complete now</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Payment Type <span class="required">*</span></span>
+                    <select id="qoPaymentType" required>
+                      <option value="Cash">Cash</option>
+                      <option value="ABA">ABA</option>
+                      <option value="Credit Card">Credit Card</option>
+                    </select>
+                  </label>
                 </div>
-                <button class="primary-btn small" type="button" id="addItemBtn">+ Add Product</button>
+
+                <details class="new-customer-box">
+                  <summary>
+                    <span>+ Add New Customer</span>
+                    <span class="chevron">▾</span>
+                  </summary>
+                  <div class="form-grid clean-grid new-customer-grid">
+                    <label>
+                      <span>New Customer Name</span>
+                      <input id="qoNewCustomerName" type="text" placeholder="Customer name" />
+                    </label>
+                    <label>
+                      <span>New Customer Phone</span>
+                      <input id="qoNewCustomerPhone" type="text" placeholder="Phone" />
+                    </label>
+                    <label>
+                      <span>New Customer Email</span>
+                      <input id="qoNewCustomerEmail" type="email" placeholder="Email" />
+                    </label>
+                    <label>
+                      <span>New Customer Address</span>
+                      <input id="qoNewCustomerAddress" type="text" placeholder="Address" />
+                    </label>
+                  </div>
+                </details>
               </div>
 
-              <div class="items-table-wrap">
-                <table class="items-table">
-                  <thead>
-                    <tr>
-                      <th>Product</th>
-                      <th>Stock</th>
-                      <th>Qty</th>
-                      <th>Unit Price</th>
-                      <th>Subtotal</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody id="orderItemsBody"></tbody>
-                </table>
+              <div class="items-card">
+                <div class="items-head">
+                  <div>
+                    <h4>Order Items</h4>
+                  </div>
+                  <button class="primary-btn small" type="button" id="addItemBtn">+ Add Product</button>
+                </div>
+
+                <div class="items-table-wrap">
+                  <table class="items-table">
+                    <thead>
+                      <tr>
+                        <th>Product</th>
+                        <th>Stock</th>
+                        <th>Qty</th>
+                        <th>Unit Price</th>
+                        <th>Subtotal</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody id="orderItemsBody"></tbody>
+                  </table>
+                </div>
+
+                <div class="total-box">
+                  <span class="total-label">Total Amount</span>
+                  <strong id="grandTotal">$0.00</strong>
+                </div>
               </div>
 
-              <div class="total-box">
-                <span>Total Amount</span>
-                <strong id="grandTotal">$0.00</strong>
+              <div class="form-actions">
+                <button class="ghost-btn" type="button" id="clearOrderBtn">Clear</button>
+                <button class="primary-btn" type="submit">Save Order</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="panel report-panel">
+            <div class="panel-header">
+              <div>
+                <p class="eyebrow">Live Reports</p>
+                <h3>Sales Summary</h3>
               </div>
             </div>
-
-            <div class="form-actions">
-              <button class="ghost-btn" type="button" id="clearOrderBtn">Clear</button>
-              <button class="primary-btn" type="submit">Save Order</button>
+            <div class="report-grid">
+              <div class="report-card accent-green"><span>Today Paid</span><strong id="todaySales">$0.00</strong></div>
+              <div class="report-card accent-blue"><span>Today Orders</span><strong id="todayOrders">0</strong></div>
+              <div class="report-card accent-amber"><span>Pending Orders</span><strong id="pendingOrders">0</strong></div>
+              <div class="report-card accent-rose"><span>Pending Amount</span><strong id="pendingAmount">$0.00</strong></div>
+              <div class="report-card wide"><span>Best Selling Product</span><strong id="bestProduct">-</strong></div>
+              <div class="report-card wide highlight-card"><span>Total Paid Revenue</span><strong id="totalPaid">$0.00</strong></div>
             </div>
-          </form>
-        </section>
-
-        <section class="panel report-panel">
-          <div class="panel-header">
-            <div>
-              <p class="eyebrow">Live Reports</p>
-              <h3>Sales Summary</h3>
+            <div class="chart-card">
+              <div class="chart-title">Last 7 Days Paid Sales</div>
+              <div id="salesChart" class="bar-chart"></div>
             </div>
-          </div>
-          <div class="report-grid">
-            <div class="report-card"><span>Today Paid</span><strong id="todaySales">$0.00</strong></div>
-            <div class="report-card"><span>Today Orders</span><strong id="todayOrders">0</strong></div>
-            <div class="report-card"><span>Pending Orders</span><strong id="pendingOrders">0</strong></div>
-            <div class="report-card"><span>Pending Amount</span><strong id="pendingAmount">$0.00</strong></div>
-            <div class="report-card wide"><span>Best Product</span><strong id="bestProduct">-</strong></div>
-            <div class="report-card wide"><span>Total Paid</span><strong id="totalPaid">$0.00</strong></div>
-          </div>
-          <div class="chart-card">
-            <div class="chart-title">Last 7 Days Paid Sales</div>
-            <div id="salesChart" class="bar-chart"></div>
-          </div>
-          <div class="low-stock-card">
-            <div class="chart-title">Low Stock Alert</div>
-            <div id="lowStockList" class="low-stock-list"></div>
-          </div>
-        </section>
-      </div>
-    </section>
+            <div class="low-stock-card">
+              <div class="chart-title">Low Stock Alert</div>
+              <div id="lowStockList" class="low-stock-list"></div>
+            </div>
+          </section>
+        </div>
+      </section>
 
-    <section id="crudPage" class="page">
-      <div class="toolbar">
-        <div class="search-box">
-          <span>🔎</span>
-          <input id="searchInput" type="text" placeholder="Search current table..." />
+      <section id="crudPage" class="page">
+        <div class="toolbar">
+          <div class="search-box">
+            <span class="search-ico">🔎</span>
+            <input id="searchInput" type="text" placeholder="Search current table..." />
+          </div>
+          <div class="toolbar-actions">
+            <button class="ghost-btn" id="refreshBtn" type="button">↻ Refresh</button>
+            <button class="ghost-btn" id="exportBtn" type="button">⬇ Export CSV</button>
+            <button class="primary-btn" id="addBtn" type="button">+ Add New</button>
+          </div>
         </div>
-        <div class="toolbar-actions">
-          <button class="ghost-btn" id="refreshBtn" type="button">Refresh</button>
-          <button class="ghost-btn" id="exportBtn" type="button">Export CSV</button>
-          <button class="primary-btn" id="addBtn" type="button">+ Add New</button>
+        <div class="table-card">
+          <div class="table-wrap">
+            <table>
+              <thead id="tableHead"></thead>
+              <tbody id="tableBody"></tbody>
+            </table>
+          </div>
         </div>
-      </div>
-      <div class="table-card">
-        <div class="table-wrap">
-          <table>
-            <thead id="tableHead"></thead>
-            <tbody id="tableBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-  </main>
+      </section>
+    </main>
+  </div>
 
   <div class="modal" id="dataModal" aria-hidden="true">
     <div class="modal-card">
@@ -206,7 +277,7 @@
           <p class="eyebrow" id="modalMode">Add</p>
           <h3 id="modalTitle">New Record</h3>
         </div>
-        <button class="close-btn" id="closeModalBtn" type="button">×</button>
+        <button class="close-btn" id="closeModalBtn" type="button" aria-label="Close modal">×</button>
       </div>
       <form id="dataForm">
         <div class="form-grid" id="modalFields"></div>
@@ -225,12 +296,12 @@
           <p class="eyebrow">Receipt</p>
           <h3>Order Receipt</h3>
         </div>
-        <button class="close-btn" id="closeReceiptBtn" type="button">×</button>
+        <button class="close-btn" id="closeReceiptBtn" type="button" aria-label="Close receipt">×</button>
       </div>
       <div id="receiptPrintArea" class="receipt-print-area"></div>
       <div class="modal-footer no-print">
         <button class="ghost-btn" id="closeReceiptFooterBtn" type="button">Close</button>
-        <button class="primary-btn" id="printReceiptBtn" type="button">Print Receipt</button>
+        <button class="primary-btn" id="printReceiptBtn" type="button">🖨 Print Receipt</button>
       </div>
     </div>
   </div>

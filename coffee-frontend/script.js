@@ -55,7 +55,7 @@ const resources = {
     endpoint: "tables",
     idField: "table_id",
     fields: [
-      { name: "table_number", label: "Table Number", type: "number", required: true },
+      { name: "table_number", label: "Table Number", type: "text", required: true },
       { name: "capacity", label: "Capacity", type: "number", defaultValue: 2 },
       { name: "status", label: "Status", type: "select", options: ["available", "occupied", "reserved"], defaultValue: "available" }
     ]
@@ -472,6 +472,10 @@ async function buildField(field, value) {
           list = list.filter(item => myOrderIds.has(String(item.order_id)));
         }
       }
+      if (state.currentResource === "orders" && field.name === "table_id") {
+        const openIds = new Set(getOpenTablesForOrder().map(t => String(t.table_id)));
+        list = list.filter(t => openIds.has(String(t.table_id)) || (value && String(t.table_id) === String(value)));
+      }
       list.forEach(item => {
         const o = document.createElement("option");
         o.value = item[field.value];
@@ -535,6 +539,13 @@ async function submitForm(event) {
   conf.fields.forEach(field => payload[field.name] = convertValue(field, formData.get(field.name)));
   showLoader(true);
   try {
+    if (key === "orders" && payload.table_id) {
+      await Promise.all([loadResourceData("tables", true), loadResourceData("orders", true), loadResourceData("payments", true)]);
+      if (!isTableFree(payload.table_id, state.editingId)) {
+        showToast("This table is already occupied / unpaid. Please choose another table.", "error");
+        return;
+      }
+    }
     if (state.editingId) {
       await api(`${conf.endpoint}/${state.editingId}`, { method: "PUT", body: JSON.stringify(payload) });
       if (key === "payments" && payload.order_id) await setTableStatusByOrder(payload.order_id, "available");
@@ -542,6 +553,7 @@ async function submitForm(event) {
     } else {
       await api(conf.endpoint, { method: "POST", body: JSON.stringify(payload) });
       if (key === "payments" && payload.order_id) await setTableStatusByOrder(payload.order_id, "available");
+      if (key === "orders" && payload.table_id) await updateTableStatus(payload.table_id, "occupied");
       showToast(`${conf.title} inserted`);
     }
     closeModal();
@@ -565,6 +577,7 @@ async function deleteRow(key, id) {
   try {
     await api(`${conf.endpoint}/${id}`, { method: "DELETE" });
     if (key === "payments" && deleted?.order_id) await setTableStatusByOrder(deleted.order_id, "occupied");
+    if (key === "orders" && deleted?.table_id) await updateTableStatus(deleted.table_id, "available");
     await loadAllData();
     renderStats();
     renderReports();
@@ -771,11 +784,25 @@ async function updateInventoryAfterSale(items) {
   }
 }
 
+function isTableFree(tableId, excludeOrderId = null) {
+  if (!tableId) return true;
+  const table = (state.data.tables || []).find(t => String(t.table_id) === String(tableId));
+  if (!table) return false;
+  const status = String(table.status || "available").toLowerCase();
+  const paidOrderIds = new Set((state.data.payments || []).map(p => String(p.order_id)));
+  const hasUnpaidOrder = (state.data.orders || []).some(o =>
+    String(o.table_id) === String(tableId) &&
+    String(o.order_id) !== String(excludeOrderId || "") &&
+    !paidOrderIds.has(String(o.order_id))
+  );
+  return status === "available" && !hasUnpaidOrder;
+}
+
 async function updateTableStatus(tableId, status) {
   if (!tableId) return;
   const table = (state.data.tables || []).find(t => String(t.table_id) === String(tableId));
   if (!table?.table_id) return;
-  const payload = { table_number: Number(table.table_number), capacity: Number(table.capacity || 2), status };
+  const payload = { table_number: table.table_number, capacity: Number(table.capacity || 2), status };
   try { await api(`tables/${table.table_id}`, { method: "PUT", body: JSON.stringify(payload) }); } catch (err) { console.warn("Table status update failed:", err.message); }
 }
 
@@ -827,6 +854,14 @@ async function submitQuickOrder(event) {
 
   showLoader(true);
   try {
+    if (table_id) {
+      await Promise.all([loadResourceData("tables", true), loadResourceData("orders", true), loadResourceData("payments", true)]);
+      if (!isTableFree(table_id)) {
+        await fillQuickOrderLists();
+        showToast("This table is already occupied / unpaid. Please choose another table.", "error");
+        return;
+      }
+    }
     const beforeMax = maxId(state.data.orders || [], "order_id");
     const customer_id = await createCustomerIfManual();
     const orderPayload = { customer_id, employee_id, table_id, total_amount };

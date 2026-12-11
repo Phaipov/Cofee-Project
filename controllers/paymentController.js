@@ -95,6 +95,14 @@ exports.createPayment = async (req, res) => {
 
         const [result] = await db.execute(sql, values);
 
+        await db.execute(
+            `UPDATE coffee_table t
+             JOIN orders o ON o.table_id = t.table_id
+             SET t.status = 'available'
+             WHERE o.order_id = ?`,
+            [order_id]
+        );
+
         res.status(201).json({
             status: 'success',
             payment_id: result.insertId

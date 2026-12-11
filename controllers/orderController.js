@@ -76,6 +76,30 @@ exports.createOrder = async (req, res) => {
             return res.status(400).json({ message: 'total_amount is required' });
         }
 
+        if (table_id) {
+            const [tableRows] = await db.execute(
+                'SELECT table_id, status FROM coffee_table WHERE table_id = ?',
+                [table_id]
+            );
+            if (tableRows.length === 0) {
+                return res.status(404).json({ message: 'Table not found' });
+            }
+            if (String(tableRows[0].status || 'available').toLowerCase() !== 'available') {
+                return res.status(409).json({ message: 'Table is currently occupied or unavailable' });
+            }
+            const [unpaidRows] = await db.execute(
+                `SELECT o.order_id
+                 FROM orders o
+                 LEFT JOIN payment p ON o.order_id = p.order_id
+                 WHERE o.table_id = ? AND p.payment_id IS NULL
+                 LIMIT 1`,
+                [table_id]
+            );
+            if (unpaidRows.length > 0) {
+                return res.status(409).json({ message: 'This table already has an unpaid order' });
+            }
+        }
+
         let sql;
         let values;
 
@@ -110,6 +134,13 @@ exports.createOrder = async (req, res) => {
 
         const [result] = await db.execute(sql, values);
 
+        if (table_id) {
+            await db.execute(
+                "UPDATE coffee_table SET status = 'occupied' WHERE table_id = ?",
+                [table_id]
+            );
+        }
+
         res.status(201).json({
             status: 'success',
             order_id: result.insertId
@@ -131,6 +162,30 @@ exports.updateOrder = async (req, res) => {
 
         if (total_amount === undefined) {
             return res.status(400).json({ message: 'total_amount is required' });
+        }
+
+        if (table_id) {
+            const [tableRows] = await db.execute(
+                'SELECT table_id, status FROM coffee_table WHERE table_id = ?',
+                [table_id]
+            );
+            if (tableRows.length === 0) {
+                return res.status(404).json({ message: 'Table not found' });
+            }
+            if (String(tableRows[0].status || 'available').toLowerCase() !== 'available') {
+                return res.status(409).json({ message: 'Table is currently occupied or unavailable' });
+            }
+            const [unpaidRows] = await db.execute(
+                `SELECT o.order_id
+                 FROM orders o
+                 LEFT JOIN payment p ON o.order_id = p.order_id
+                 WHERE o.table_id = ? AND p.payment_id IS NULL
+                 LIMIT 1`,
+                [table_id]
+            );
+            if (unpaidRows.length > 0) {
+                return res.status(409).json({ message: 'This table already has an unpaid order' });
+            }
         }
 
         const [result] = await db.execute(
